@@ -12,16 +12,21 @@ MCP client
    | MCP 2026-07-28 routing headers
    v
 Cloudflare / API Gateway: /kanban-mcp/mcp
-   |
+   | homelab: lb://webtools-kanban-mcp (Eureka + Gateway LoadBalancer)
+   | Render test: explicit HTTPS upstream URL
    v
 webtools-kanban-mcp (servlet context path: /kanban-mcp)
-   | modern HttpServletMcpTransport at /mcp
    | validates signature, issuer and audience
-   | forwards the same caller token
-   | RestClient + Spring Cloud LoadBalancer
-   | resolves WEBTOOLS-KANBAN-BACKEND through Eureka
+   | forwards the same caller token using a normal RestClient
+   | calls the configured API Gateway URL
    v
-Kanban backend (private service-to-service call)
+API Gateway: /kanban-backend/v1/**
+   | validates the delegated caller token
+   | injects trusted X-User-* identity headers
+   | homelab backend route: lb://webtools-kanban-backend
+   | Render test backend route: explicit HTTPS upstream URL
+   v
+Kanban backend
    |
    v
 Kanban data belonging to the caller
@@ -47,9 +52,11 @@ If the servlet context path or gateway route changes, update both sides together
 - `BearerTokenFilter` decodes and validates the JWT using the configured issuer, JWKS endpoint, RS256 signature algorithm and expected audience.
 - Invalid, expired or missing tokens are rejected with HTTP 401.
 - The original Authorization header is made available to the API client for the lifetime of the request and is cleared in a `finally` block.
-- The API client forwards the caller's token directly to the Kanban backend using Eureka service discovery and Spring Cloud LoadBalancer. Never replace it with a shared service credential.
-- MCP-to-backend traffic bypasses the public API Gateway and its Redis gateway rate limiter. Keep backend authentication and authorization enabled; private routing is not an authorization boundary.
-- The gateway also protects the public MCP route. MCP-side validation is defense in depth and protects the service if it is reached without the gateway.
+- The API client forwards the original caller token to the URL configured by `kanban.api.base-url`. That URL is the API Gateway, not the Kanban backend. Never replace the caller token with a shared service credential.
+- In the homelab, MCP calls `http://localhost:8090/kanban-backend/v1`. This bypasses Cloudflare ingress only; the request still passes through the API Gateway, including its backend-route JWT validation, audience/scope checks, trusted identity-header replacement, rate limiting and routing filters.
+- In the Render test profile, MCP calls the test API Gateway over HTTPS. The Gateway then routes to the test backend using its configured explicit upstream URL.
+- For the private homelab route, the Gateway resolves `lb://webtools-kanban-backend` through Eureka and Spring Cloud LoadBalancer. MCP does not resolve that backend service ID itself.
+- The API Gateway also protects the public MCP ingress route. MCP-side validation is defense in depth and protects the service if it is reached without that ingress Gateway. Backend application authorization remains responsible for Kanban permissions.
 
 The modern servlet transport executes synchronous tool handlers on the request thread, so `TokenContext` is available during backend calls. The legacy stateless transport restores the caller Authorization header from its per-request transport context around each tool callback. If outbound calls are changed to asynchronous or reactive execution, explicitly propagate the security context; ThreadLocal values do not automatically follow work across threads.
 
@@ -114,9 +121,13 @@ security:
 
 The configured audience must match the resource URI assigned to the MCP OAuth clients by the authorization server. The decoder currently accepts RS256 JWTs. Keep the issuer, JWKS URL, audience and resource metadata consistent across the authorization server, gateway and MCP service.
 
-The JWKS HTTP client is Eureka-aware. Configure `security.oauth2.jwk-set-uri` with the authorization-server service ID, for example `http://WEBTOOLS-AUTH/oauth2/jwks`, provided that this is the exact Eureka application name and its advertised instance address is reachable from the MCP container. Keep `security.oauth2.issuer` set to the canonical public issuer URL (for example `https://auth.ikoyski.top`); do not replace the issuer with the internal Eureka URL.
+The JWKS client uses a regular `RestTemplate` and retrieves keys from the configured `security.oauth2.jwk-set-uri`. In the homelab configuration this is an internal Auth Server URL. In the Render test configuration it is the test Auth Server HTTPS URL. Keep `security.oauth2.issuer` set to the canonical public issuer URL; the issuer value must match the token's `iss` claim and is not replaced by an internal service address.
 
-The Kanban API client uses Eureka service ID `WEBTOOLS-KANBAN-BACKEND`; Spring Cloud LoadBalancer resolves the registered instance. Set `kanban.api.base-url` to `http://WEBTOOLS-KANBAN-BACKEND/kanban-backend/v1` (no fixed port; Eureka supplies the instance host and port). The backend's advertised Eureka hostname/IP and port must be reachable from the MCP container.
+The Kanban API client uses a regular Spring `RestClient`, configured with `kanban.api.base-url`; it does not resolve the backend through Eureka. The current homelab private value is `http://localhost:8090/kanban-backend/v1`, which calls the API Gateway on the same machine as MCP. The current Render test value is `https://webtools-test-api-gateway.onrender.com/kanban-backend/v1`. In both environments, the MCP service calls the Gateway.
+
+The Gateway performs the next routing hop. In the homelab private configuration its backend route uses `lb://webtools-kanban-backend`, which Spring Cloud Gateway resolves through the Gateway's Eureka client and Spring Cloud LoadBalancer. In the Render test configuration, Eureka is disabled and the backend route uses an explicit HTTPS URL.
+
+Eureka also serves a separate purpose in the homelab ingress path: MCP registers as a service instance so the Gateway can resolve its `lb://webtools-kanban-mcp` route. This does not make MCP's outbound `RestClient` Eureka-aware. The Render test Gateway and MCP configurations disable Eureka and use explicit HTTPS service URLs.
 
 The Kanban API client also requires:
 
@@ -171,7 +182,7 @@ CI runs Maven verification and SonarCloud analysis for the production applicatio
 - `auth/BearerTokenFilter.java` — validates the incoming bearer JWT and manages the request token context.
 - `auth/TokenContext.java` — holds the caller token for the active request.
 - `auth/JwtDecoderConfig.java` — configures JWT signature, issuer and audience validation.
-- `config/McpConfig.java` — configures the load-balanced Kanban RestClient and modern MCP Servlet transport.
+- `config/McpConfig.java` — configures the Kanban RestClient using the Gateway URL supplied by `kanban.api.base-url`, plus the modern MCP Servlet transport.
 - `config/LegacyMcpConfig.java` — exposes the established stateless Streamable HTTP endpoint and legacy tool callbacks.
 - `client/KanbanApiClient.java` — outbound API calls, validation, error mapping and response sanitization.
 - `tools/ModernKanbanToolRepository.java` — modern MCP tool catalog, descriptions and argument schemas.
