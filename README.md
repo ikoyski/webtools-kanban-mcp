@@ -136,7 +136,7 @@ The Kanban API client also requires:
 - `kanban.api.read-timeout-ms`
 - `kanban.mcp.max-response-chars`
 
-Local `application.yaml` imports Config Server from `http://localhost:8089`. The deployment profile reads `CONFIG_SERVER_URL`, `CONFIG_USER` and `CONFIG_PASSWORD` from the environment.
+`application.yaml` keeps the common application name and imports the optional local Config Server at `http://localhost:8089` only when the `default` profile is active. `application-homelab.yaml` imports Config Server from `http://webtools-config-server:8189`; Compose supplies its credentials through `SPRING_CLOUD_CONFIG_USERNAME` and `SPRING_CLOUD_CONFIG_PASSWORD`. `application-public.yaml` uses `CONFIG_SERVER_URL`, `CONFIG_USER` and `CONFIG_PASSWORD` for the public/Render deployment. The main `Dockerfile` activates `homelab`, while `Dockerfile.render` activates `public`. The obsolete `application-test.yaml` has been removed.
 
 ## Local development
 
@@ -155,7 +155,7 @@ Windows:
 
 ## Docker and CI
 
-The Dockerfile uses Eclipse Temurin 21 JRE, exposes port 8080 and starts with the `private` Spring profile. Package before building:
+The main Dockerfile uses Eclipse Temurin 21 JRE, exposes port 8080 and starts with the `homelab` Spring profile. `Dockerfile.render` remains dedicated to the `public` profile. Package before building:
 
 ```bash
 ./mvnw clean package
