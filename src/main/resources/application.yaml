@@ -1,9 +1,13 @@
 spring:
+  application:
+    name: webtools-kanban-mcp
+---
+spring:
   config:
+    activate:
+      on-profile: default
     import: "optional:configserver:http://localhost:8089"
   cloud:
     config:
       username: user
       password: password
-  application:
-    name: webtools-kanban-mcp
