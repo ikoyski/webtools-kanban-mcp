@@ -103,7 +103,7 @@ Tool semantics to preserve:
 
 Most runtime configuration comes from Spring Config Server. Required API properties include `kanban.api.base-url`, `kanban.api.connect-timeout-ms`, `kanban.api.read-timeout-ms` and `kanban.mcp.max-response-chars`. The base URL should use the Eureka service ID, for example `http://WEBTOOLS-KANBAN-BACKEND/kanban-backend/v1`; do not hardcode a container IP or port. Spring Cloud LoadBalancer resolves the service ID through Eureka. Ensure the backend instance address advertised by Eureka is reachable from the MCP container. Internal calls bypass the gateway Redis rate limiter, but backend JWT validation and authorization remain mandatory.
 
-Local Config Server URL: `http://localhost:8089`. Deployment configuration uses `CONFIG_SERVER_URL`, `CONFIG_USER` and `CONFIG_PASSWORD`. Never add credentials or tokens to source control.
+`application.yaml` imports the optional local Config Server at `http://localhost:8089` only for the `default` profile. `application-homelab.yaml` imports `configserver:http://webtools-config-server:8189`; the main Dockerfile activates `homelab`. `application-public.yaml` uses `CONFIG_SERVER_URL`, `CONFIG_USER` and `CONFIG_PASSWORD`, and `Dockerfile.render` activates `public`. The obsolete `application-test.yaml` is removed. Never add credentials or tokens to source control.
 
 Use JDK 21 and the Maven Wrapper:
 
