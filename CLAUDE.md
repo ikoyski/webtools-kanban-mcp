@@ -138,3 +138,7 @@ docker build -t ikoyski/webtools-kanban-mcp .
 - Confirm the effective gateway-to-service request path if changing context path or routing.
 - Verify modern discovery/list/call, legacy initialize/list/call, JWT rejection and caller-token forwarding before production rollout. Regression-test Claude, Gemini Web, Gemini Android and Grok.
 - Never claim a build or end-to-end OAuth flow passed unless it was actually run.
+
+## Homelab deployment context
+
+Before changing deployment, routing, profiles, environment variables, secrets, persistence or monitoring, read the private `ikoyski/myhomelab` repository's `docs/agent-start-here.md` and `docs/repository-catalog.md`, then inspect `pve/prod-pve/docker-compose.yaml`, the applicable Caddy and Config Server files, and live state. This repository is the application source, not proof of a running deployment. Never guess private host/port/mount/secret values or claim the service is healthy from CI alone. Keep the Homelab MCP OAuth resource and identity boundary separate from Kanban API/MCP integration.
