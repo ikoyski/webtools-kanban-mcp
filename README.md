@@ -188,3 +188,11 @@ CI runs Maven verification and SonarCloud analysis for the production applicatio
 - `tools/ModernKanbanToolRepository.java` — modern MCP tool catalog, descriptions and argument schemas.
 
 See [LICENSE](LICENSE).
+
+## Homelab deployment context
+
+This repository owns the stateless, delegated-user Kanban MCP adapter. The caller's OAuth bearer token is validated and forwarded to the Kanban backend through the API Gateway; it owns no Kanban data.
+
+Private deployment owner: `ikoyski/myhomelab`, `pve/prod-pve/`. The external Kanban MCP resource path is routed through the API Gateway; it is distinct from Homelab Management MCP.
+
+The application repository owns implementation and tests; the private homelab repository owns the deployment definition, host assignment, published ports, Caddy/Cloudflare routes, persistent volumes and operational runbooks. Read `ikoyski/myhomelab/docs/agent-start-here.md` and `docs/repository-catalog.md` there, then inspect the target guest's Compose/Caddy/configuration before operating. If you lack access to that private repository, do not infer private addresses, ports, routes, mounts, credentials or live health. Do not duplicate private allowlists, OAuth client details, tokens, certificates or host mappings into this repository.
